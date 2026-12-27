@@ -1,0 +1,5 @@
+# Build output
+*.exe
+
+# Local scratch program
+/main.c
