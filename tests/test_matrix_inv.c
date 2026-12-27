@@ -32,6 +32,40 @@ static void check_identity(const float *A, const float *B)
     }
 }
 
+static void multiply3x3(const float *A, const float *B, float *out)
+{
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            out[i * 3 + j] = 0.0f;
+            for (int k = 0; k < 3; k++) {
+                out[i * 3 + j] += A[i * 3 + k] * B[k * 3 + j];
+            }
+        }
+    }
+}
+
+// Check the four Penrose conditions, which uniquely define the pseudoinverse:
+// APA = A, PAP = P, and both AP and PA are symmetric.
+static void check_pseudo_inverse(float *A)
+{
+    float AP[9], PA[9], tmp[9];
+    float *P = pseudoInverse(A, 3, 3);
+    assert(P != NULL && P != A);
+    multiply3x3(A, P, AP);
+    multiply3x3(P, A, PA);
+    multiply3x3(AP, A, tmp);
+    check_matrix(tmp, A, 9);
+    multiply3x3(PA, P, tmp);
+    check_matrix(tmp, P, 9);
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < i; j++) {
+            assert(near(AP[i * 3 + j], AP[j * 3 + i]));
+            assert(near(PA[i * 3 + j], PA[j * 3 + i]));
+        }
+    }
+    free(P);
+}
+
 int main(void)
 {
     // determinant2x2
@@ -100,5 +134,50 @@ int main(void)
     assert(invMatrix3x3(a, 2, 2) == NULL);
     assert(invMatrix3x3(a, 3, 4) == NULL);
     puts("PASS: singular matrix, NULL and invalid sizes");
+
+    // pseudoInverse
+    float *pinv = pseudoInverse(a, 3, 3);
+    assert(pinv != NULL);
+    check_matrix(pinv, adj_a, 9);    // invertible: equals the inverse
+    check_matrix(a, a_copy, 9);      // input unchanged
+    free(pinv);
+
+    float rank2[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+    float pinv_rank2[] = {-23.0f / 36, -1.0f / 6, 11.0f / 36,
+                          -1.0f / 18, 0, 1.0f / 18,
+                          19.0f / 36, 1.0f / 6, -7.0f / 36};
+    pinv = pseudoInverse(rank2, 3, 3);
+    assert(pinv != NULL);
+    check_matrix(pinv, pinv_rank2, 9);
+    free(pinv);
+
+    float rank1[] = {1, 2, 3, 2, 4, 6, 3, 6, 9};
+    float nonsym1[] = {0, 1, 2, 0, 0, 0, 0, 3, 6};
+    float zero[9] = {0};
+    check_pseudo_inverse(a);
+    check_pseudo_inverse(b);
+    check_pseudo_inverse(diag);
+    check_pseudo_inverse(sing);
+    check_pseudo_inverse(rank2);
+    check_pseudo_inverse(rank1);
+    check_pseudo_inverse(nonsym1);
+    pinv = pseudoInverse(zero, 3, 3);
+    assert(pinv != NULL);
+    check_matrix(pinv, zero, 9);
+    free(pinv);
+
+    // Small but invertible: the zero threshold must be relative, not absolute.
+    float tiny[] = {1e-4f, 0, 0, 0, 2e-4f, 0, 0, 0, 4e-4f};
+    pinv = pseudoInverse(tiny, 3, 3);
+    assert(pinv != NULL);
+    assert(fabsf(pinv[0] - 10000.0f) < 0.1f);
+    assert(fabsf(pinv[4] - 5000.0f) < 0.1f);
+    assert(fabsf(pinv[8] - 2500.0f) < 0.1f);
+    free(pinv);
+
+    assert(pseudoInverse(NULL, 3, 3) == NULL);
+    assert(pseudoInverse(a, 2, 2) == NULL);
+    assert(pseudoInverse(a, 3, 4) == NULL);
+    puts("PASS: pseudoInverse");
     return 0;
 }
